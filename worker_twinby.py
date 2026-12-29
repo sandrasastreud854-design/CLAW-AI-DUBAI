@@ -64,10 +64,10 @@ async def start_dummy_server():
 # КОНФИГ
 # ══════════════════════════════════════════════════════════
 
-SUPABASE_URL = "https://cfystxxxafopwqpfdumw.supabase.co"
-SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNmeXN0eHh4YWZvcHdxcGZkdW13Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MzcxNTIzMywiZXhwIjoyMTA5MjkxMjMzfQ.99zv4GQnhGNGe0pzR_MiaFtFJz7YEg1pTX0_fZc9kjc"
+SUPABASE_URL = "https://vm1-no-kkk.taila36526.ts.net:8443"
+SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIiwiaXNzIjoicG9zdGdyZXN0In0.Cr7LX_hbV_TJt9YnKRaZhwwoDlZBk8Vvr6Lj5eV1VJ8"
 
-TELEGRAM_BOT_TOKEN = "8743731775:AAE3jy3zZOTaM8rYXie7LHmgfXduV9IY06g"
+TELEGRAM_BOT_TOKEN = "9108859573:AAHRYe5fyGFjrvjfhnD9sMekOw7QLbRAwt8"
 
 MAX_CONCURRENT_JOBS = 6
 POLL_INTERVAL = 20
