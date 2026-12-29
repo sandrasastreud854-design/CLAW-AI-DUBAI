@@ -267,12 +267,12 @@ async def connect_twinby(payload: dict, authorization: str | None = Header(defau
         if not (px.get("host") and px.get("username")):
             raise RuntimeError("Прокси не настроен в Supabase (proxy_settings, id=twinby) — подключение без прокси запрещено")
         conn = Socks5HTTPSConnection(
-            "twinby.ru", 443,
+            "fledge.love", 443,
             px["host"], int(px.get("port") or 1080),
             px.get("username"), px.get("password"),
             timeout=30,
         )
-        conn.request("POST", "/api/auth/v2/auth/confirm", body=body, headers=headers)
+        conn.request("POST", "/api/auth/v3/auth/confirm", body=body, headers=headers)
         resp = conn.getresponse()
         status = resp.status
         raw = resp.read()
