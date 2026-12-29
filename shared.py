@@ -21,8 +21,8 @@ from text_style import is_styled_char, restore_styled, strip_style
 
 # ── Supabase ──────────────────────────────────────────────
 
-SUPABASE_URL = "https://cfystxxxafopwqpfdumw.supabase.co"
-SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNmeXN0eHh4YWZvcHdxcGZkdW13Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MzcxNTIzMywiZXhwIjoyMTA5MjkxMjMzfQ.99zv4GQnhGNGe0pzR_MiaFtFJz7YEg1pTX0_fZc9kjc"
+SUPABASE_URL = "https://vm1-no-kkk.taila36526.ts.net:8443"
+SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIiwiaXNzIjoicG9zdGdyZXN0In0.Cr7LX_hbV_TJt9YnKRaZhwwoDlZBk8Vvr6Lj5eV1VJ8"
 
 _supabase_http_client = httpx.Client(http2=False, timeout=30.0)
 supabase: Client = create_client(
@@ -31,8 +31,8 @@ supabase: Client = create_client(
     options=ClientOptions(httpx_client=_supabase_http_client),
 )
 
-LEADS_SUPABASE_URL = "https://cfystxxxafopwqpfdumw.supabase.co"
-LEADS_SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNmeXN0eHh4YWZvcHdxcGZkdW13Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc5MzcxNTIzMywiZXhwIjoyMTA5MjkxMjMzfQ.99zv4GQnhGNGe0pzR_MiaFtFJz7YEg1pTX0_fZc9kjc"
+LEADS_SUPABASE_URL = "https://vm1-no-kkk.taila36526.ts.net:8443"
+LEADS_SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoic2VydmljZV9yb2xlIiwiaXNzIjoicG9zdGdyZXN0In0.Cr7LX_hbV_TJt9YnKRaZhwwoDlZBk8Vvr6Lj5eV1VJ8"
 
 _leads_http_client = httpx.Client(http2=False, timeout=30.0)
 leads_supabase: Client = create_client(
