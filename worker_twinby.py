@@ -1579,8 +1579,23 @@ async def process_job(job: dict):
                     raise RuntimeError("Не задан Groq API ключ")
 
                 settings["_account_id"] = account_id
+                settings["_owner_email"] = get_account_owner(account_id)
 
-                result = await asyncio.get_event_loop().run_in_executor(
+                from fsm_dialog import fsm_enabled, run_fsm_dialog
+                if fsm_enabled(supabase, settings["_owner_email"], "twinby"):
+                    log_fn("Диалог по FSM-логике (стадии)")
+                    result = await asyncio.get_event_loop().run_in_executor(
+                        TASK_EXECUTOR,
+                        lambda: run_fsm_dialog(
+                            token=token, settings=settings, account_id=account_id,
+                            supabase=supabase, call_groq_fn=call_groq_with_rotation,
+                            max_chats=payload.get("max_dialogs", 20),
+                            should_cancel_fn=lambda: should_cancel(account_id, job_id),
+                            log_fn=log_fn,
+                        )
+                    )
+                else:
+                    result = await asyncio.get_event_loop().run_in_executor(
                     TASK_EXECUTOR,
                     lambda: twinby_task_auto_reply_http(
                         token=token,
