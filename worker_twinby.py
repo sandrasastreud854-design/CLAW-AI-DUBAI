@@ -1581,8 +1581,13 @@ async def process_job(job: dict):
                 settings["_account_id"] = account_id
                 settings["_owner_email"] = get_account_owner(account_id)
 
-                from fsm_dialog import fsm_enabled, run_fsm_dialog
-                if fsm_enabled(supabase, settings["_owner_email"], "twinby"):
+                try:
+                    from fsm_dialog import fsm_enabled, run_fsm_dialog
+                    _use_fsm = fsm_enabled(supabase, settings["_owner_email"], "twinby")
+                except Exception as _e:
+                    print(f"[FSM] модуль недоступен ({_e}) — иду старым мозгом", flush=True)
+                    _use_fsm = False
+                if _use_fsm:
                     log_fn("Диалог по FSM-логике (стадии)")
                     result = await asyncio.get_event_loop().run_in_executor(
                         TASK_EXECUTOR,
