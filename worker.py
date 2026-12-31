@@ -2038,6 +2038,7 @@ async def process_job(job: dict):
                     raise RuntimeError("Не задан Groq API ключ")
 
                 settings["_account_id"] = account_id
+                settings["_owner_email"] = get_account_owner(account_id)
                 from mamba_client import (
                     parse_cookies as mamba_parse_cookies, validate_cookies,
                     task_auto_reply_http as mamba_task_auto_reply_http,
@@ -2049,9 +2050,24 @@ async def process_job(job: dict):
                 if not ok:
                     raise RuntimeError(f"Не хватает кук: {', '.join(missing)}")
 
+                from fsm_dialog import fsm_enabled, run_fsm_dialog_mamba
+                _use_fsm = fsm_enabled(supabase, settings["_owner_email"], "mamba")
+                if _use_fsm:
+                    log_fn("Диалог по FSM-логике (стадии)")
+
                 def _run_reply():
                     mamba_set_proxy(settings)
                     try:
+                        if _use_fsm:
+                            return run_fsm_dialog_mamba(
+                                cookies=cookies,
+                                settings=settings,
+                                account_id=account_id,
+                                supabase=supabase,
+                                max_chats=payload.get("max_dialogs", 40),
+                                should_cancel_fn=lambda: should_cancel(account_id, job_id),
+                                log_fn=log_fn,
+                            )
                         return mamba_task_auto_reply_http(
                             cookies=cookies,
                             settings=settings,
