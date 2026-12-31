@@ -664,3 +664,150 @@ def run_fsm_dialog(token, settings, account_id, supabase, call_groq_fn,
     clear_account_proxy()
     return {"replied": replied, "skipped": skipped, "errors": errors,
             "contacts_sent": contacts_sent, "greeted": greeted}
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# ПЛАТФОРМО-НЕЗАВИСИМЫЙ МОЗГ — решает что ответить, НИЧЕГО не шлёт
+# ──────────────────────────────────────────────────────────────────────────
+
+def fsm_decide_reply(settings, supabase, account_id, owner, platform,
+                     chat_id, history, contacts, is_new_match=False, log_fn=None):
+    """Один шаг FSM по одному диалогу. Сеть к площадке НЕ трогает.
+    Возвращает {'reply', 'give_contact', 'action', 'stage'}.
+    action: 'greet' | 'reply' | 'skip'. give_contact=True → шли contacts
+    ОТДЕЛЬНЫМ сообщением после reply (стадия pitch)."""
+    def _log(m):
+        print(f"[FSM] {m}", flush=True)
+        if log_fn:
+            try: log_fn(m)
+            except Exception: pass
+
+    cfg = load_config(supabase, owner, platform)
+    start_stage = cfg.get("start_stage", "greeting")
+    contacts = (contacts or "").strip()
+
+    state = state_get(supabase, account_id, chat_id, start_stage)
+    cur_stage, slots = state["stage"], state["slots"]
+
+    # новый матч / пустой чат — приветствие
+    if is_new_match or not history:
+        if cur_stage in TERMINAL_STAGES:
+            return {"reply": "", "give_contact": False, "action": "skip", "stage": cur_stage}
+        sysp = build_stage_prompt(cfg, "greeting", slots, contacts)
+        reply = apply_style(generate(settings, sysp,
+                    [{"role": "user", "content": "(new match, greet first)"}]), cfg)
+        if reply:
+            state_set(supabase, account_id, chat_id, next_stage(cfg, "greeting", "greeting"), slots)
+        return {"reply": reply, "give_contact": False, "action": "greet", "stage": "warmup"}
+
+    # последнее слово за нами — ждём лида
+    if history[-1]["role"] != "user":
+        return {"reply": "", "give_contact": False, "action": "skip", "stage": cur_stage}
+    # диалог закрыт
+    if cur_stage in TERMINAL_STAGES:
+        return {"reply": "", "give_contact": False, "action": "skip", "stage": cur_stage}
+    # контакт уже уходил — закрываем
+    if contacts and any(contacts.lower() in (m.get("content") or "").lower()
+                        for m in history if m.get("role") == "assistant"):
+        state_set(supabase, account_id, chat_id, "closed", slots)
+        return {"reply": "", "give_contact": False, "action": "skip", "stage": "closed"}
+
+    cls = classify(settings, history, cfg)
+    intent = cls["intent"]
+    slots = merge_slots(slots, cls.get("slots"))
+    new_stage = next_stage(cfg, cur_stage, intent)
+    _log(f"{chat_id}: intent={intent} {cur_stage}→{new_stage}")
+
+    sysp = build_stage_prompt(cfg, new_stage, slots, contacts)
+    reply = apply_style(generate(settings, sysp, history[-8:]), cfg)
+
+    if not reply or not any(ch.isalpha() for ch in reply):
+        state_set(supabase, account_id, chat_id, new_stage, slots)
+        return {"reply": "", "give_contact": False, "action": "skip", "stage": new_stage}
+
+    give_contact = new_stage in GIVE_CONTACT_STAGES and bool(contacts)
+    contact_in_reply = bool(contacts) and contacts.lower() in reply.lower()
+
+    if give_contact:
+        state_set(supabase, account_id, chat_id, "closed", slots)
+        return {"reply": reply, "give_contact": (not contact_in_reply),
+                "action": "reply", "stage": "closed"}
+
+    # не стадия контакта — вырезаем, если модель его всё же вставила
+    if contact_in_reply:
+        reply = re.sub(re.escape(contacts), "", reply, flags=re.IGNORECASE).strip(" ,—-.")
+        if not reply:
+            state_set(supabase, account_id, chat_id, new_stage, slots)
+            return {"reply": "", "give_contact": False, "action": "skip", "stage": new_stage}
+
+    state_set(supabase, account_id, chat_id, new_stage, slots)
+    return {"reply": reply, "give_contact": False, "action": "reply", "stage": new_stage}
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# ЦИКЛ ДЛЯ MAMBA — свой клиент (куки, interlocutor_id), мозг общий
+# ──────────────────────────────────────────────────────────────────────────
+
+def run_fsm_dialog_mamba(cookies, settings, account_id, supabase,
+                         max_chats=30, should_cancel_fn=None, log_fn=None):
+    import mamba_client as mc   # ленивый импорт — на твинби-воркере мамбы нет
+
+    def _log(m):
+        print(f"[FSM-MAMBA] {m}", flush=True)
+        if log_fn:
+            try: log_fn(m)
+            except Exception: pass
+
+    owner = settings.get("_owner_email") or ""
+    contacts = (settings.get("contacts") or "").strip()
+
+    mc.set_account_proxy(settings)
+    try:
+        st = mc.detect_account_status(cookies)
+        if st.get("status") == "blocked":
+            return {"replied": 0, "skipped": 0, "errors": 0,
+                    "contacts_sent": 0, "greeted": 0, "blocked": True}
+
+        replied = skipped = errors = contacts_sent = greeted = 0
+        chats = mc.task_get_all_chats_with_history(cookies, max_chats=max_chats)
+        _log(f"чатов к обработке: {len(chats)}")
+
+        for chat in chats:
+            if should_cancel_fn and should_cancel_fn():
+                break
+            cid = str(chat.get("interlocutor_id") or "")
+            if not cid:
+                continue
+            # служебные чаты Mamba (id < 1000)
+            if cid.isdigit() and int(cid) < 1000:
+                skipped += 1
+                continue
+
+            d = fsm_decide_reply(settings, supabase, account_id, owner, "mamba",
+                                 cid, chat.get("history") or [], contacts,
+                                 is_new_match=bool(chat.get("is_new_match")),
+                                 log_fn=log_fn)
+            reply = (d.get("reply") or "").strip()
+            if not reply:
+                skipped += 1
+                continue
+
+            r = mc.send_message(cookies, cid, reply)   # mamba сам делит по \n
+            if not (r.get("_status") == 200 and r.get("errorCode", 0) == 0):
+                errors += 1
+                continue
+            greeted += 1 if d.get("action") == "greet" else 0
+            replied += 1 if d.get("action") == "reply" else 0
+
+            if d.get("give_contact") and contacts:
+                time.sleep(random.uniform(2, 4))
+                r2 = mc.send_message(cookies, cid, contacts)
+                if r2.get("_status") == 200 and r2.get("errorCode", 0) == 0:
+                    contacts_sent += 1
+
+            time.sleep(random.uniform(1, 3))
+    finally:
+        mc.clear_account_proxy()
+
+    return {"replied": replied, "skipped": skipped, "errors": errors,
+            "contacts_sent": contacts_sent, "greeted": greeted}
